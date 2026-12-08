@@ -156,3 +156,4 @@ python3 -m http.server 8000
 ```
 
 然後打開 http://localhost:8000 。手動更新資料：`python3 scripts/update_data.py`
+
