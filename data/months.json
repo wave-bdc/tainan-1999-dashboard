@@ -1,0 +1,190 @@
+{
+  "lastChanged": "2026-12-08 17:11",
+  "missingMonths": [],
+  "months": [
+    {
+      "month": "2026-11",
+      "label": "2026 年 11 月",
+      "rocLabel": "115年11月臺南1999派工案件",
+      "totalRows": 3594,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/b1a47298-f880-4f72-a60f-0542670fc521"
+    },
+    {
+      "month": "2026-10",
+      "label": "2026 年 10 月",
+      "rocLabel": "115年10月臺南1999派工案件",
+      "totalRows": 3749,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/01580cf1-5319-4c4b-89f9-9a1eb4bd0a22"
+    },
+    {
+      "month": "2026-09",
+      "label": "2026 年 9 月",
+      "rocLabel": "115年9月臺南1999派工案件",
+      "totalRows": 4280,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/3586cf16-e563-4732-b68c-5dc6349c3d11"
+    },
+    {
+      "month": "2026-08",
+      "label": "2026 年 8 月",
+      "rocLabel": "115年8月臺南1999派工案件",
+      "totalRows": 4362,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/4301294f-07bd-4559-81ce-669e75be4b7a"
+    },
+    {
+      "month": "2026-07",
+      "label": "2026 年 7 月",
+      "rocLabel": "115年7月臺南1999派工案件",
+      "totalRows": 3613,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/fc62b90f-53b5-4b7c-923c-8c127053a074"
+    },
+    {
+      "month": "2026-06",
+      "label": "2026 年 6 月",
+      "rocLabel": "115年6月臺南1999派工案件",
+      "totalRows": 4102,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/5a37930b-7f2b-47e5-9f33-8e82f1ac58f9"
+    },
+    {
+      "month": "2026-05",
+      "label": "2026 年 5 月",
+      "rocLabel": "115年5月臺南1999派工案件",
+      "totalRows": 2996,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/d589ebd3-9496-42e5-b149-3fd07ecb1489"
+    },
+    {
+      "month": "2026-04",
+      "label": "2026 年 4 月",
+      "rocLabel": "115年4月臺南1999派工案件",
+      "totalRows": 3184,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/f01829db-297e-4246-aa61-a2329dca4d46"
+    },
+    {
+      "month": "2026-03",
+      "label": "2026 年 3 月",
+      "rocLabel": "115年3月臺南1999派工案件",
+      "totalRows": 2837,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/056d4217-c5fd-4f39-8f24-1c8e4bb97af3"
+    },
+    {
+      "month": "2026-02",
+      "label": "2026 年 2 月",
+      "rocLabel": "115年2月臺南1999派工案件",
+      "totalRows": 2390,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/e9e666ab-f39d-458b-b59b-a9c76cfe4f09"
+    },
+    {
+      "month": "2026-01",
+      "label": "2026 年 1 月",
+      "rocLabel": "115年1月臺南1999派工案件",
+      "totalRows": 2499,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/5baa540b-6382-4245-8627-877b0c83b87e"
+    },
+    {
+      "month": "2025-12",
+      "label": "2025 年 12 月",
+      "rocLabel": "114年12月臺南1999派工案件",
+      "totalRows": 3563,
+      "incomplete": false,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/3f5e2c0a-18d4-461e-b0bb-6e1897ba769a"
+    },
+    {
+      "month": "2025-11",
+      "label": "2025 年 11 月",
+      "rocLabel": "114年11月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/575e6a45-b79e-4c6d-af34-7b42003d54d7"
+    },
+    {
+      "month": "2025-10",
+      "label": "2025 年 10 月",
+      "rocLabel": "114年10月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/845e219e-7c36-41a2-9b68-79497a6edad1"
+    },
+    {
+      "month": "2025-09",
+      "label": "2025 年 9 月",
+      "rocLabel": "114年9月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/d77c7e78-0c1d-4c6d-8ef6-f69f87527080"
+    },
+    {
+      "month": "2025-08",
+      "label": "2025 年 8 月",
+      "rocLabel": "114年8月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/cb21de93-2038-4297-9193-1c4236179619"
+    },
+    {
+      "month": "2025-07",
+      "label": "2025 年 7 月",
+      "rocLabel": "114年7月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/2168cc86-542d-4fba-8189-76e59b0f4ad6"
+    },
+    {
+      "month": "2025-06",
+      "label": "2025 年 6 月",
+      "rocLabel": "114年6月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/e4e957a3-2c03-451d-8505-ba768130284c"
+    },
+    {
+      "month": "2025-05",
+      "label": "2025 年 5 月",
+      "rocLabel": "114年5月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/3d82d98c-c582-4aca-b546-c4b610402907"
+    },
+    {
+      "month": "2025-04",
+      "label": "2025 年 4 月",
+      "rocLabel": "114年4月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/cb21ef22-aa97-447c-89af-7004e8f74cc8"
+    },
+    {
+      "month": "2025-03",
+      "label": "2025 年 3 月",
+      "rocLabel": "114年3月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/bbd3b714-5a0f-4e29-ae92-6475db0ca44c"
+    },
+    {
+      "month": "2025-02",
+      "label": "2025 年 2 月",
+      "rocLabel": "114年2月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/529ba944-946f-438b-9d84-ab8a4d403bee"
+    },
+    {
+      "month": "2025-01",
+      "label": "2025 年 1 月",
+      "rocLabel": "114年1月臺南1999派工案件",
+      "totalRows": 1000,
+      "incomplete": true,
+      "sourceUrl": "https://data.tainan.gov.tw/Resource/4ebf2098-8650-41ca-a03f-a36856cc5b3b"
+    }
+  ]
+}

@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺南市 1999 派工案件視覺化儀表板</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 D3.js v7 視覺化函式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <!-- 載入 d3-cloud 文字雲排版函式庫 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3-cloud/1.2.7/d3.layout.cloud.min.js"></script>
+  <!-- 載入 Google Fonts (Inter + Noto Sans TC) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .chart-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+      transition: box-shadow 0.2s ease;
+    }
+    .chart-card:hover {
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -6px rgba(15, 23, 42, 0.04);
+    }
+    .d3-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      padding: 0.625rem 0.875rem;
+      border-radius: 0.625rem;
+      font-size: 0.8125rem;
+      line-height: 1.45;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      max-width: 280px;
+    }
+    svg text {
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- 全域懸浮提示框 -->
+  <div id="global-tooltip" class="d3-tooltip"></div>
+
+  <!-- 頂部訊息通知條（取代 alert） -->
+  <div id="status-banner" class="hidden fixed top-4 right-4 z-50 max-w-md rounded-xl px-4 py-3 text-sm font-medium shadow-lg border transition-all"></div>
+
+  <!-- 頂部導覽與標題列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-base shadow-sm">南</span>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            臺南市 <span id="title-month">—</span> 1999 派工案件視覺化儀表板
+          </h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          資料區間：<span id="data-range-label">—</span> ｜ 資料來源：<a id="data-source-label" href="https://data.tainan.gov.tw/" target="_blank" rel="noopener" class="font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-indigo-600">臺南市政府資料開放平台</a>
+          <span class="hidden sm:inline">｜</span> <span class="block sm:inline">資料最後更新：<span id="last-changed-label">—</span></span>
+        </p>
+      </div>
+
+      <!-- 月份選單（資料由 GitHub Actions 每週自動更新） -->
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="month-select" class="text-xs sm:text-sm font-medium text-slate-600">選擇月份</label>
+        <select id="month-select" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium shadow-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400" disabled>
+          <option>載入中…</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 資料品質提醒（不完整月份、標題標錯月份、舊版欄位名稱等） -->
+    <section id="quality-box" class="hidden space-y-2"></section>
+
+    <!-- 關鍵指標摘要列 (KPI Cards) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="chart-card p-4 sm:p-5">
+        <div class="text-xs font-medium text-slate-500">總派工紀錄筆數</div>
+        <div id="kpi-total" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">—</div>
+        <div id="kpi-total-detail" class="text-xs text-slate-400 mt-1">&nbsp;</div>
+      </div>
+      <div class="chart-card p-4 sm:p-5">
+        <div class="text-xs font-medium text-slate-500">日均派工紀錄</div>
+        <div id="kpi-daily-avg" class="text-2xl sm:text-3xl font-bold text-indigo-600 mt-1">—</div>
+        <div id="kpi-daily-range" class="text-xs text-slate-400 mt-1">&nbsp;</div>
+      </div>
+      <div class="chart-card p-4 sm:p-5">
+        <div class="text-xs font-medium text-slate-500">已填寫除管日期比例</div>
+        <div id="kpi-closed-rate" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1">—</div>
+        <div id="kpi-closed-detail" class="text-xs text-slate-400 mt-1">&nbsp;</div>
+      </div>
+      <div class="chart-card p-4 sm:p-5">
+        <div class="text-xs font-medium text-slate-500">最大宗案件事項</div>
+        <div id="kpi-top-matter" class="text-lg sm:text-xl font-bold text-amber-600 mt-1 truncate">—</div>
+        <div id="kpi-top-matter-count" class="text-xs text-slate-400 mt-1">&nbsp;</div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 版位 1（最上面）：每日派工紀錄數量趨勢圖（所選月份）                     -->
+    <!-- ===================================================================== -->
+    <section class="chart-card p-4 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">圖表 1</span>
+            <h2 id="daily-chart-title" class="text-base sm:text-lg font-bold text-slate-900">每日派工紀錄數量趨勢圖</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">依「建議日期」以日為單位統計，虛線為當月日均線</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-indigo-600 inline-block"></span>每日派工筆數</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-amber-500 inline-block"></span>日均線</span>
+        </div>
+      </div>
+      <div id="chart-daily-trend" class="w-full"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 版位 2 & 3（趨勢圖下面左右呈現，不同顏色橫條，支援「顯示更多」）        -->
+    <!-- ===================================================================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- 左側：圖表 2 行政區橫條圖（藍色系） -->
+      <div class="chart-card p-4 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-blue-50 text-blue-700 border border-blue-100">圖表 2</span>
+              <h2 id="district-chart-title" class="text-base sm:text-lg font-bold text-slate-900">最多案件的行政區（前 10 名）</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">依「區別」欄位統計派工紀錄筆數</p>
+          </div>
+          <button id="btn-toggle-districts" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition cursor-pointer">
+            顯示更多
+          </button>
+        </div>
+        <div id="chart-districts" class="w-full"></div>
+      </div>
+
+      <!-- 右側：圖表 3 承辦機關橫條圖（翡翠綠系，與左側不同顏色） -->
+      <div class="chart-card p-4 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">圖表 3</span>
+              <h2 id="agency-chart-title" class="text-base sm:text-lg font-bold text-slate-900">最多案件的承辦機關（前 10 名）</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">依「承辦機關」欄位統計派工紀錄筆數</p>
+          </div>
+          <button id="btn-toggle-agencies" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer">
+            顯示更多
+          </button>
+        </div>
+        <div id="chart-agencies" class="w-full"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 版位 4（在 2.&3. 下面）：頻率最高的案件事項前 10 名（直方圖）           -->
+    <!-- ===================================================================== -->
+    <section class="chart-card p-4 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-50 text-amber-700 border border-amber-100">圖表 4</span>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">頻率最高的案件事項前 10 名（直方圖）</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">依「案件事項」統計出現次數最高的前 10 項派工類別</p>
+        </div>
+        <div id="top10-matters-share" class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg">
+          &nbsp;
+        </div>
+      </div>
+      <div id="chart-top-matters" class="w-full"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 版位 5（在 4. 直方圖下面）：行政區 × 案件大類 熱力圖                    -->
+    <!-- ===================================================================== -->
+    <section class="chart-card p-4 sm:p-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-rose-50 text-rose-700 border border-rose-100">圖表 5</span>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">行政區 × 案件大類 熱力圖</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">顏色越深代表該行政區在該案件大類的派工數量越多（滑鼠移至格子可檢視佔比明細）</p>
+        </div>
+        <!-- 熱力圖色階圖例 -->
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <span>少 (0)</span>
+          <div class="w-32 h-3 rounded-full" style="background: linear-gradient(90deg, #ffffcc, #fed976, #fd8d3c, #e31a1c, #800026);"></div>
+          <span id="heatmap-max-label">多</span>
+        </div>
+      </div>
+      <div class="w-full overflow-x-auto">
+        <div id="chart-heatmap" class="min-w-[640px]"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 版位 6 & 7（在 5. 熱力圖下面左右邊）：除管比例圓餅圖 + 案件事項文字雲   -->
+    <!-- ===================================================================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 左側：圖表 6 除管日期填寫與空白比例（百分比圓餅圖） -->
+      <div class="chart-card p-4 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-teal-50 text-teal-700 border border-teal-100">圖表 6</span>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">除管日期填寫與空白比例</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">檢視案件已解除列管（有填寫）與尚未除管（空白）之百分比分布</p>
+        </div>
+
+        <div id="chart-pie" class="w-full my-2 flex justify-center"></div>
+
+        <!-- 底部數值明細卡 -->
+        <div id="pie-summary-cards" class="grid grid-cols-2 gap-3 mt-2">
+          <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full bg-emerald-500 inline-block"></span>
+              <div>
+                <div class="text-xs font-semibold text-emerald-900">有填寫除管日期</div>
+                <div id="pie-filled-count" class="text-xs text-emerald-700">—</div>
+              </div>
+            </div>
+            <div id="pie-filled-pct" class="text-lg font-bold text-emerald-700">—</div>
+          </div>
+          <div class="rounded-xl bg-rose-50/70 border border-rose-200 p-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full bg-rose-500 inline-block"></span>
+              <div>
+                <div class="text-xs font-semibold text-rose-900">除管日期空白</div>
+                <div id="pie-blank-count" class="text-xs text-rose-700">—</div>
+              </div>
+            </div>
+            <div id="pie-blank-pct" class="text-lg font-bold text-rose-700">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側：圖表 7 案件事項文字雲 -->
+      <div class="chart-card p-4 sm:p-6 flex flex-col justify-between">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-purple-50 text-purple-700 border border-purple-100">圖表 7</span>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">案件事項文字雲</h2>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">字體大小依「案件事項」出現頻率等比例縮放（共 <span id="wordcloud-count">—</span> 項）</p>
+          </div>
+          <button id="btn-reshuffle-cloud" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition cursor-pointer shrink-0">
+            重新排列
+          </button>
+        </div>
+
+        <div id="chart-wordcloud" class="w-full my-2 flex justify-center items-center min-h-[340px]"></div>
+
+        <div class="text-xs text-slate-400 text-center">
+          提示：將滑鼠移至任意關鍵字上方，可查看該案件事項的精確筆數與佔比
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+    臺南市 1999 派工案件資料視覺化儀表板 ｜ <span id="footer-label">—</span> ｜ 資料來源：臺南市政府資料開放平台「臺南1999每月派工案件」，依政府資料開放授權條款使用
+  </footer>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. 資料來源
+     *    data/months.json：所有月份清單（由 scripts/update_data.py 自動產生）
+     *    data/YYYY-MM.json：單月彙整資料，格式與原本 5 月範例的 INITIAL_DATA 相同
+     * =========================================================================
+     */
+    const DATA_BASE = 'data/';
+    // 全域狀態管理
+    let currentData = null;
+    let monthsIndex = [];
+    let showAllDistricts = false;
+    let showAllAgencies = false;
+
+    // 全域懸浮提示框控制函式
+    const tooltipEl = document.getElementById('global-tooltip');
+    function showTooltip(htmlContent, event) {
+      tooltipEl.innerHTML = htmlContent;
+      tooltipEl.style.opacity = '1';
+      moveTooltip(event);
+    }
+    function moveTooltip(event) {
+      if (!event) return;
+      const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+      const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+      const pad = 14;
+      const rect = tooltipEl.getBoundingClientRect();
+      let left = clientX + pad;
+      let top = clientY + pad;
+      if (left + rect.width > window.innerWidth - 10) {
+        left = Math.max(10, clientX - rect.width - pad);
+      }
+      if (top + rect.height > window.innerHeight - 10) {
+        top = Math.max(10, clientY - rect.height - pad);
+      }
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+    function hideTooltip() {
+      tooltipEl.style.opacity = '0';
+    }
+
+    // 頂部通知橫幅（不使用 alert）
+    function showBanner(message, type = 'success') {
+      const banner = document.getElementById('status-banner');
+      banner.textContent = message;
+      banner.className = `fixed top-4 right-4 z-50 max-w-md rounded-xl px-4 py-3 text-sm font-medium shadow-lg border transition-all ${
+        type === 'error'
+          ? 'bg-rose-50 text-rose-800 border-rose-200'
+          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      }`;
+      banner.classList.remove('hidden');
+      setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 4500);
+    }
+
+    /**
+     * 更新頂部 4 張 KPI 摘要卡片
+     */
+    function updateKPICards() {
+      const total = currentData.totalRows;
+      const dailyCounts = currentData.dailyTrend.map(d => d.count);
+      const avg = (total / (dailyCounts.length || 1)).toFixed(1);
+      const maxDay = Math.max(...dailyCounts);
+      const minDay = Math.min(...dailyCounts);
+
+      const filledObj = currentData.closureStatus.find(d => d.label.includes('有填寫')) || { count: 0 };
+      const blankObj = currentData.closureStatus.find(d => d.label.includes('空白')) || { count: 0 };
+      const closedRate = total > 0 ? ((filledObj.count / total) * 100).toFixed(2) : '0.00';
+
+      const topMatter = currentData.matters[0] || { name: '-', count: 0 };
+      const topMatterPct = total > 0 ? ((topMatter.count / total) * 100).toFixed(2) : '0.00';
+
+      document.getElementById('kpi-total').textContent = total.toLocaleString();
+      const realDistricts = currentData.districts.filter(d => d.name !== '不分區').length;
+      const hasNoDistrict = currentData.districts.some(d => d.name === '不分區');
+      document.getElementById('kpi-total-detail').textContent =
+        `涵蓋 ${realDistricts} 個行政區${hasNoDistrict ? '＋不分區' : ''}`;
+      document.getElementById('kpi-daily-avg').textContent = avg;
+      document.getElementById('kpi-daily-range').textContent = `單日最高 ${maxDay} 筆 / 最低 ${minDay} 筆`;
+      document.getElementById('kpi-closed-rate').textContent = `${closedRate}%`;
+      document.getElementById('kpi-closed-detail').textContent = `已填寫 ${filledObj.count.toLocaleString()} 筆 / 空白 ${blankObj.count.toLocaleString()} 筆`;
+      document.getElementById('kpi-top-matter').textContent = topMatter.name;
+      document.getElementById('kpi-top-matter-count').textContent = `共 ${topMatter.count.toLocaleString()} 筆（佔 ${topMatterPct}%）`;
+    }
+
+    /**
+     * =========================================================================
+     * 圖表 1：每日派工紀錄數量趨勢圖 (2026/5/1 ~ 2026/5/31)
+     * =========================================================================
+     */
+    function renderDailyTrendChart() {
+      const container = document.getElementById('chart-daily-trend');
+      const [rangeStart, rangeEnd] = currentData.dateRange;
+      document.getElementById('daily-chart-title').textContent =
+        `每日派工紀錄數量趨勢圖（${rangeStart} – ${rangeEnd}）`;
+      container.innerHTML = '';
+
+      const data = currentData.dailyTrend;
+      const width = container.clientWidth || 900;
+      const height = width < 640 ? 270 : 320;
+      const margin = { top: 28, right: 24, bottom: 44, left: 48 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .attr('viewBox', `0 0 ${width} ${height}`);
+
+      // 漸層填充定義
+      const defs = svg.append('defs');
+      const grad = defs.append('linearGradient')
+        .attr('id', 'trend-area-gradient')
+        .attr('x1', '0%').attr('y1', '0%')
+        .attr('x2', '0%').attr('y2', '100%');
+      grad.append('stop').attr('offset', '0%').attr('stop-color', '#4f46e5').attr('stop-opacity', 0.28);
+      grad.append('stop').attr('offset', '100%').attr('stop-color', '#4f46e5').attr('stop-opacity', 0.01);
+
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scalePoint()
+        .domain(data.map(d => d.label))
+        .range([0, innerW])
+        .padding(0.3);
+
+      const maxVal = d3.max(data, d => d.count) || 120;
+      const minVal = d3.min(data, d => d.count) || 0;
+      // 最高點與最低點各只標示第一次出現的那一天，避免多天同值時標籤擠在一起
+      const maxIdx = data.findIndex(d => d.count === maxVal);
+      const minIdx = data.findIndex(d => d.count === minVal);
+      const yMin = Math.max(0, Math.floor((minVal - 15) / 10) * 10);
+      const yMax = Math.ceil((maxVal + 12) / 10) * 10;
+
+      const y = d3.scaleLinear()
+        .domain([yMin, yMax])
+        .range([innerH, 0]);
+
+      // 水平格線
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickSize(-innerW).tickFormat(''))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('line').attr('stroke', '#f1f5f9'));
+
+      // X 軸（手機版每 3 天顯示一刻度避免重疊，桌機版每 2 天顯示）
+      const step = width < 640 ? 3 : 2;
+      const xAxis = d3.axisBottom(x)
+        .tickValues(data.filter((_, i) => i % step === 0 || i === data.length - 1).map(d => d.label));
+
+      g.append('g')
+        .attr('transform', `translate(0,${innerH})`)
+        .call(xAxis)
+        .call(sel => sel.select('.domain').attr('stroke', '#cbd5e1'))
+        .call(sel => sel.selectAll('text').attr('fill', '#475569').attr('font-size', '11px').attr('dy', '1em'));
+
+      // Y 軸
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('text').attr('fill', '#475569').attr('font-size', '11px'));
+
+      // 日均虛線
+      const avgVal = d3.mean(data, d => d.count) || 0;
+      g.append('line')
+        .attr('x1', 0).attr('x2', innerW)
+        .attr('y1', y(avgVal)).attr('y2', y(avgVal))
+        .attr('stroke', '#f59e0b')
+        .attr('stroke-width', 1.75)
+        .attr('stroke-dasharray', '5,4');
+
+      g.append('text')
+        .attr('x', innerW - 4)
+        .attr('y', y(avgVal) - 6)
+        .attr('text-anchor', 'end')
+        .attr('fill', '#d97706')
+        .attr('font-size', '11px')
+        .attr('font-weight', '600')
+        .text(`日均 ${avgVal.toFixed(1)} 筆`);
+
+      // 面積與折線
+      const area = d3.area()
+        .x(d => x(d.label))
+        .y0(innerH)
+        .y1(d => y(d.count))
+        .curve(d3.curveMonotoneX);
+
+      const line = d3.line()
+        .x(d => x(d.label))
+        .y(d => y(d.count))
+        .curve(d3.curveMonotoneX);
+
+      g.append('path')
+        .datum(data)
+        .attr('fill', 'url(#trend-area-gradient)')
+        .attr('d', area);
+
+      g.append('path')
+        .datum(data)
+        .attr('fill', 'none')
+        .attr('stroke', '#4f46e5')
+        .attr('stroke-width', 2.5)
+        .attr('d', line);
+
+      // 互動垂直準線
+      const hoverLine = g.append('line')
+        .attr('y1', 0).attr('y2', innerH)
+        .attr('stroke', '#94a3b8')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '3,3')
+        .style('opacity', 0);
+
+      // 資料點
+      g.selectAll('.trend-dot')
+        .data(data)
+        .enter()
+        .append('circle')
+        .attr('class', 'trend-dot')
+        .attr('cx', d => x(d.label))
+        .attr('cy', d => y(d.count))
+        .attr('r', (d, i) => (i === maxIdx || i === minIdx) ? 5 : 3.5)
+        .attr('fill', (d, i) => i === maxIdx ? '#e11d48' : (i === minIdx ? '#0284c7' : '#4f46e5'))
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 1.5);
+
+      // 最高與最低點數值標記
+      data.forEach((d, i) => {
+        if (i === maxIdx || i === minIdx) {
+          g.append('text')
+            .attr('x', x(d.label))
+            .attr('y', (i === maxIdx || d.count === 0) ? y(d.count) - 10 : y(d.count) + 17)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', '11px')
+            .attr('font-weight', '700')
+            .attr('fill', i === maxIdx ? '#e11d48' : '#0284c7')
+            .text(`${d.count}`);
+        }
+      });
+
+      // 透明感應區塊方便滑鼠與觸控檢視每一天
+      const bandW = innerW / data.length;
+      g.selectAll('.hover-zone')
+        .data(data)
+        .enter()
+        .append('rect')
+        .attr('x', d => x(d.label) - bandW / 2)
+        .attr('y', 0)
+        .attr('width', bandW)
+        .attr('height', innerH)
+        .attr('fill', 'transparent')
+        .style('cursor', 'crosshair')
+        .on('mouseover touchstart', function (event, d) {
+          hoverLine.attr('x1', x(d.label)).attr('x2', x(d.label)).style('opacity', 1);
+          const pct = ((d.count / currentData.totalRows) * 100).toFixed(2);
+          showTooltip(
+            `<div class="font-bold text-indigo-300">${d.date}（週${d.weekday}）</div>
+             <div class="mt-1">派工紀錄：<span class="font-bold text-white">${d.count.toLocaleString()}</span> 筆</div>
+             <div class="text-slate-300 text-xs">佔當月比例：${pct}%</div>`,
+            event
+          );
+        })
+        .on('mousemove touchmove', moveTooltip)
+        .on('mouseout touchend', function () {
+          hoverLine.style('opacity', 0);
+          hideTooltip();
+        });
+    }
+
+    /**
+     * =========================================================================
+     * 通用橫條圖繪製器（用於圖表 2 行政區 & 圖表 3 承辦機關）
+     * =========================================================================
+     */
+    function renderHorizontalBarChart({ containerId, items, showAll, barColorStart, barColorEnd, unitLabel }) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+
+      const displayData = showAll ? items : items.slice(0, 10);
+      const width = container.clientWidth || 520;
+      const rowHeight = 32;
+      const margin = {
+        top: 8,
+        right: 54,
+        bottom: 24,
+        left: width < 480 ? 125 : 175
+      };
+      const innerW = Math.max(120, width - margin.left - margin.right);
+      const innerH = displayData.length * rowHeight;
+      const height = innerH + margin.top + margin.bottom;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .attr('viewBox', `0 0 ${width} ${height}`);
+
+      const gradId = `${containerId}-grad`;
+      const defs = svg.append('defs');
+      const grad = defs.append('linearGradient')
+        .attr('id', gradId)
+        .attr('x1', '0%').attr('y1', '0%')
+        .attr('x2', '100%').attr('y2', '0%');
+      grad.append('stop').attr('offset', '0%').attr('stop-color', barColorStart);
+      grad.append('stop').attr('offset', '100%').attr('stop-color', barColorEnd);
+
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      const maxVal = d3.max(displayData, d => d.count) || 10;
+      const x = d3.scaleLinear().domain([0, maxVal]).range([0, innerW]);
+      const y = d3.scaleBand()
+        .domain(displayData.map((d, idx) => `${idx + 1}. ${d.name}`))
+        .range([0, innerH])
+        .padding(0.26);
+
+      // 垂直淡色參考線
+      g.append('g')
+        .call(d3.axisTop(x).ticks(4).tickSize(-innerH).tickFormat(''))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('line').attr('stroke', '#f1f5f9'));
+
+      // Y 軸標籤（長名稱自動截斷並保留完整 tooltip）
+      const maxLabelChars = width < 480 ? 9 : 13;
+      g.append('g')
+        .call(d3.axisLeft(y).tickSize(0))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('text')
+          .attr('fill', '#334155')
+          .attr('font-size', '12px')
+          .attr('font-weight', '500')
+          .attr('dx', '-6px')
+          .text(d => d.length > maxLabelChars + 3 ? d.slice(0, maxLabelChars + 3) + '…' : d)
+        );
+
+      // 橫條
+      g.selectAll('.h-bar')
+        .data(displayData)
+        .enter()
+        .append('rect')
+        .attr('class', 'h-bar')
+        .attr('x', 0)
+        .attr('y', (d, idx) => y(`${idx + 1}. ${d.name}`))
+        .attr('width', d => Math.max(2, x(d.count)))
+        .attr('height', y.bandwidth())
+        .attr('rx', 5)
+        .attr('fill', `url(#${gradId})`)
+        .style('cursor', 'pointer')
+        .on('mouseover touchstart', function (event, d) {
+          d3.select(this).attr('opacity', 0.85);
+          const rank = items.findIndex(item => item.name === d.name) + 1;
+          const pct = ((d.count / currentData.totalRows) * 100).toFixed(2);
+          showTooltip(
+            `<div class="font-bold text-white">第 ${rank} 名：${d.name}</div>
+             <div class="mt-1">${unitLabel}：<span class="font-bold text-amber-300">${d.count.toLocaleString()}</span> 筆</div>
+             <div class="text-slate-300 text-xs">佔全體派工：${pct}%</div>`,
+            event
+          );
+        })
+        .on('mousemove touchmove', moveTooltip)
+        .on('mouseout touchend', function () {
+          d3.select(this).attr('opacity', 1);
+          hideTooltip();
+        });
+
+      // 橫條右側數值標籤
+      g.selectAll('.h-bar-label')
+        .data(displayData)
+        .enter()
+        .append('text')
+        .attr('x', d => x(d.count) + 6)
+        .attr('y', (d, idx) => y(`${idx + 1}. ${d.name}`) + y.bandwidth() / 2 + 4)
+        .attr('fill', '#334155')
+        .attr('font-size', '11.5px')
+        .attr('font-weight', '600')
+        .text(d => d.count.toLocaleString());
+    }
+
+    function renderDistrictsChart() {
+      const btn = document.getElementById('btn-toggle-districts');
+      const title = document.getElementById('district-chart-title');
+      const totalCount = currentData.districts.length;
+      title.textContent = showAllDistricts
+        ? `全部行政區派工數量（共 ${totalCount} 區）`
+        : '最多案件的行政區（前 10 名）';
+      btn.textContent = showAllDistricts
+        ? '收合為前 10 名'
+        : `顯示更多（全部 ${totalCount} 區）`;
+
+      renderHorizontalBarChart({
+        containerId: 'chart-districts',
+        items: currentData.districts,
+        showAll: showAllDistricts,
+        barColorStart: '#3b82f6',
+        barColorEnd: '#1d4ed8',
+        unitLabel: '派工筆數'
+      });
+    }
+
+    function renderAgenciesChart() {
+      const btn = document.getElementById('btn-toggle-agencies');
+      const title = document.getElementById('agency-chart-title');
+      const totalCount = currentData.agencies.length;
+      title.textContent = showAllAgencies
+        ? `全部承辦機關派工數量（共 ${totalCount} 機關）`
+        : '最多案件的承辦機關（前 10 名）';
+      btn.textContent = showAllAgencies
+        ? '收合為前 10 名'
+        : `顯示更多（全部 ${totalCount} 機關）`;
+
+      renderHorizontalBarChart({
+        containerId: 'chart-agencies',
+        items: currentData.agencies,
+        showAll: showAllAgencies,
+        barColorStart: '#10b981',
+        barColorEnd: '#047857',
+        unitLabel: '派工筆數'
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 圖表 4：頻率最高的案件事項前 10 名（直方圖 / 垂直長條圖）
+     * =========================================================================
+     */
+    function renderTopMattersHistogram() {
+      const container = document.getElementById('chart-top-matters');
+      container.innerHTML = '';
+
+      const top10 = currentData.matters.slice(0, 10);
+      const top10Sum = d3.sum(top10, d => d.count);
+      const top10Share = ((top10Sum / currentData.totalRows) * 100).toFixed(2);
+      document.getElementById('top10-matters-share').textContent =
+        `前 10 項合計 ${top10Sum.toLocaleString()} 筆（佔全體 ${top10Share}%）`;
+
+      const width = container.clientWidth || 900;
+      const height = width < 640 ? 340 : 360;
+      const margin = { top: 28, right: 20, bottom: width < 640 ? 92 : 76, left: 52 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = height - margin.top - margin.bottom;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .attr('viewBox', `0 0 ${width} ${height}`);
+
+      const defs = svg.append('defs');
+      const grad = defs.append('linearGradient')
+        .attr('id', 'hist-bar-grad')
+        .attr('x1', '0%').attr('y1', '0%')
+        .attr('x2', '0%').attr('y2', '100%');
+      grad.append('stop').attr('offset', '0%').attr('stop-color', '#f59e0b');
+      grad.append('stop').attr('offset', '100%').attr('stop-color', '#d97706');
+
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleBand()
+        .domain(top10.map(d => d.name))
+        .range([0, innerW])
+        .padding(0.28);
+
+      const maxVal = d3.max(top10, d => d.count) || 550;
+      const y = d3.scaleLinear()
+        .domain([0, Math.ceil(maxVal / 50) * 50])
+        .range([innerH, 0]);
+
+      // 水平格線
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5).tickSize(-innerW).tickFormat(''))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('line').attr('stroke', '#f1f5f9'));
+
+      // X 軸（傾斜排列確保長名稱完全不重疊）
+      const xAxisG = g.append('g')
+        .attr('transform', `translate(0,${innerH})`)
+        .call(d3.axisBottom(x))
+        .call(sel => sel.select('.domain').attr('stroke', '#cbd5e1'));
+
+      xAxisG.selectAll('text')
+        .attr('fill', '#334155')
+        .attr('font-size', width < 640 ? '10.5px' : '12px')
+        .attr('font-weight', '500')
+        .attr('transform', width < 768 ? 'rotate(-28)' : 'rotate(-16)')
+        .style('text-anchor', 'end')
+        .attr('dx', '-0.4em')
+        .attr('dy', '0.4em');
+
+      // Y 軸
+      g.append('g')
+        .call(d3.axisLeft(y).ticks(5))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('text').attr('fill', '#475569').attr('font-size', '11px'));
+
+      // 垂直長條
+      g.selectAll('.v-bar')
+        .data(top10)
+        .enter()
+        .append('rect')
+        .attr('class', 'v-bar')
+        .attr('x', d => x(d.name))
+        .attr('y', d => y(d.count))
+        .attr('width', x.bandwidth())
+        .attr('height', d => innerH - y(d.count))
+        .attr('rx', 6)
+        .attr('fill', 'url(#hist-bar-grad)')
+        .style('cursor', 'pointer')
+        .on('mouseover touchstart', function (event, d) {
+          d3.select(this).attr('opacity', 0.85);
+          const rank = top10.findIndex(item => item.name === d.name) + 1;
+          const pct = ((d.count / currentData.totalRows) * 100).toFixed(2);
+          showTooltip(
+            `<div class="font-bold text-amber-300">第 ${rank} 名：${d.name}</div>
+             <div class="mt-1">出現次數：<span class="font-bold text-white">${d.count.toLocaleString()}</span> 筆</div>
+             <div class="text-slate-300 text-xs">佔全體案件：${pct}%</div>`,
+            event
+          );
+        })
+        .on('mousemove touchmove', moveTooltip)
+        .on('mouseout touchend', function () {
+          d3.select(this).attr('opacity', 1);
+          hideTooltip();
+        });
+
+      // 長條上方數值標籤
+      g.selectAll('.v-bar-label')
+        .data(top10)
+        .enter()
+        .append('text')
+        .attr('x', d => x(d.name) + x.bandwidth() / 2)
+        .attr('y', d => y(d.count) - 7)
+        .attr('text-anchor', 'middle')
+        .attr('fill', '#92400e')
+        .attr('font-size', '12px')
+        .attr('font-weight', '700')
+        .text(d => d.count.toLocaleString());
+    }
+
+    /**
+     * =========================================================================
+     * 圖表 5：行政區 × 案件大類 熱力圖
+     * =========================================================================
+     */
+    function renderHeatmap() {
+      const container = document.getElementById('chart-heatmap');
+      container.innerHTML = '';
+
+      const categories = currentData.heatmapCategories;
+      const rows = currentData.heatmapRows;
+      const width = Math.max(660, container.clientWidth || 900);
+      const cellHeight = 26;
+      const margin = { top: 46, right: 24, bottom: 20, left: 135 };
+      const innerW = width - margin.left - margin.right;
+      const innerH = rows.length * cellHeight;
+      const height = innerH + margin.top + margin.bottom;
+
+      // 計算各欄總計與全表最大值
+      const colTotals = categories.map((_, cIdx) => d3.sum(rows, r => r.values[cIdx]));
+      const maxCellVal = d3.max(rows, r => d3.max(r.values)) || 132;
+      document.getElementById('heatmap-max-label').textContent = `多 (${maxCellVal})`;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .attr('viewBox', `0 0 ${width} ${height}`);
+
+      const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+      const yLabels = rows.map(r => `${r.district} (${d3.sum(r.values)})`);
+      const xLabels = categories.map((cat, idx) => `${cat} (${colTotals[idx]})`);
+
+      const x = d3.scaleBand().domain(xLabels).range([0, innerW]).padding(0.05);
+      const y = d3.scaleBand().domain(yLabels).range([0, innerH]).padding(0.08);
+
+      // YlOrRd 連續色階
+      const colorScale = d3.scaleSequential()
+        .domain([0, maxCellVal])
+        .interpolator(d3.interpolateYlOrRd);
+
+      // 頂部 X 軸（案件大類 + 合計）
+      g.append('g')
+        .call(d3.axisTop(x).tickSize(0))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('text')
+          .attr('fill', '#1e293b')
+          .attr('font-size', '12px')
+          .attr('font-weight', '700')
+          .attr('dy', '-0.6em')
+        );
+
+      // 左側 Y 軸（行政區 + 合計）
+      g.append('g')
+        .call(d3.axisLeft(y).tickSize(0))
+        .call(sel => sel.select('.domain').remove())
+        .call(sel => sel.selectAll('text')
+          .attr('fill', d => d.startsWith('不分區') ? '#6366f1' : '#334155')
+          .attr('font-size', '11.5px')
+          .attr('font-weight', d => d.startsWith('不分區') ? '700' : '500')
+          .attr('dx', '-8px')
+        );
+
+      // 展開所有儲存格資料
+      const cells = [];
+      rows.forEach((r, rIdx) => {
+        const rowSum = d3.sum(r.values);
+        r.values.forEach((val, cIdx) => {
+          cells.push({
+            district: r.district,
+            yLabel: yLabels[rIdx],
+            category: categories[cIdx],
+            xLabel: xLabels[cIdx],
+            value: val,
+            rowSum,
+            colSum: colTotals[cIdx]
+          });
+        });
+      });
+
+      // 繪製儲存格背景
+      g.selectAll('.hm-cell')
+        .data(cells)
+        .enter()
+        .append('rect')
+        .attr('class', 'hm-cell')
+        .attr('x', d => x(d.xLabel))
+        .attr('y', d => y(d.yLabel))
+        .attr('width', x.bandwidth())
+        .attr('height', y.bandwidth())
+        .attr('rx', 4)
+        .attr('fill', d => d.value === 0 ? '#f8fafc' : colorScale(d.value))
+        .attr('stroke', d => d.value === 0 ? '#e2e8f0' : 'none')
+        .attr('stroke-width', 0.8)
+        .style('cursor', 'pointer')
+        .on('mouseover touchstart', function (event, d) {
+          d3.select(this).attr('stroke', '#0f172a').attr('stroke-width', 2);
+          const rowPct = d.rowSum > 0 ? ((d.value / d.rowSum) * 100).toFixed(1) : '0.0';
+          const colPct = d.colSum > 0 ? ((d.value / d.colSum) * 100).toFixed(1) : '0.0';
+          showTooltip(
+            `<div class="font-bold text-rose-300">${d.district} × ${d.category}</div>
+             <div class="mt-1">派工筆數：<span class="font-bold text-white">${d.value.toLocaleString()}</span> 筆</div>
+             <div class="text-slate-300 text-xs">佔「${d.district}」總案件：${rowPct}%</div>
+             <div class="text-slate-300 text-xs">佔全市「${d.category}」：${colPct}%</div>`,
+            event
+          );
+        })
+        .on('mousemove touchmove', moveTooltip)
+        .on('mouseout touchend', function (event, d) {
+          d3.select(this)
+            .attr('stroke', d.value === 0 ? '#e2e8f0' : 'none')
+            .attr('stroke-width', d.value === 0 ? 0.8 : 0);
+          hideTooltip();
+        });
+
+      // 儲存格數字標記（深色底自動轉白字）
+      g.selectAll('.hm-text')
+        .data(cells)
+        .enter()
+        .append('text')
+        .attr('x', d => x(d.xLabel) + x.bandwidth() / 2)
+        .attr('y', d => y(d.yLabel) + y.bandwidth() / 2 + 4)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', '11px')
+        .attr('font-weight', d => d.value >= maxCellVal * 0.45 ? '700' : '500')
+        .attr('fill', d => {
+          if (d.value === 0) return '#cbd5e1';
+          return d.value >= maxCellVal * 0.48 ? '#ffffff' : '#1e293b';
+        })
+        .style('pointer-events', 'none')
+        .text(d => d.value);
+    }
+
+    /**
+     * =========================================================================
+     * 圖表 6：除管日期填寫與空白比例（百分比圓餅圖）
+     * =========================================================================
+     */
+    function renderClosurePieChart() {
+      const container = document.getElementById('chart-pie');
+      container.innerHTML = '';
+
+      const data = currentData.closureStatus;
+      const total = d3.sum(data, d => d.count) || 1;
+
+      // 同步更新下方摘要卡片
+      const filled = data.find(d => d.label.includes('有填寫')) || data[0];
+      const blank = data.find(d => d.label.includes('空白')) || data[1];
+      document.getElementById('pie-filled-count').textContent = `${filled.count.toLocaleString()} 筆`;
+      document.getElementById('pie-filled-pct').textContent = `${((filled.count / total) * 100).toFixed(2)}%`;
+      document.getElementById('pie-blank-count').textContent = `${blank.count.toLocaleString()} 筆`;
+      document.getElementById('pie-blank-pct').textContent = `${((blank.count / total) * 100).toFixed(2)}%`;
+
+      const width = Math.min(420, container.clientWidth || 380);
+      const height = 310;
+      const radius = Math.min(width, height) / 2 - 36;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .attr('viewBox', `0 0 ${width} ${height}`);
+
+      const g = svg.append('g').attr('transform', `translate(${width / 2},${height / 2})`);
+
+      const pie = d3.pie()
+        .value(d => d.count)
+        .sort(null)
+        .padAngle(0.02);
+
+      const arc = d3.arc()
+        .innerRadius(0)
+        .outerRadius(radius);
+
+      const arcHover = d3.arc()
+        .innerRadius(0)
+        .outerRadius(radius + 7);
+
+      const outerArc = d3.arc()
+        .innerRadius(radius * 1.14)
+        .outerRadius(radius * 1.14);
+
+      const slices = g.selectAll('.pie-slice')
+        .data(pie(data))
+        .enter()
+        .append('g')
+        .attr('class', 'pie-slice');
+
+      slices.append('path')
+        .attr('d', arc)
+        .attr('fill', d => d.data.color)
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 2.5)
+        .style('cursor', 'pointer')
+        .on('mouseover touchstart', function (event, d) {
+          d3.select(this).transition().duration(150).attr('d', arcHover);
+          const pct = ((d.data.count / total) * 100).toFixed(2);
+          showTooltip(
+            `<div class="font-bold text-white">${d.data.label}</div>
+             <div class="mt-1">派工紀錄：<span class="font-bold text-amber-300">${d.data.count.toLocaleString()}</span> 筆</div>
+             <div class="text-slate-300 text-xs">所佔比例：${pct}%</div>`,
+            event
+          );
+        })
+        .on('mousemove touchmove', moveTooltip)
+        .on('mouseout touchend', function () {
+          d3.select(this).transition().duration(150).attr('d', arc);
+          hideTooltip();
+        });
+
+      // 扇區百分比文字標註（大扇區放內部，小扇區放外側引線旁）
+      slices.each(function (d) {
+        const pct = ((d.data.count / total) * 100).toFixed(2) + '%';
+        const angleSpan = d.endAngle - d.startAngle;
+        const group = d3.select(this);
+
+        if (angleSpan > 0.65) {
+          const [cx, cy] = arc.centroid(d);
+          group.append('text')
+            .attr('x', cx)
+            .attr('y', cy - 4)
+            .attr('text-anchor', 'middle')
+            .attr('fill', '#ffffff')
+            .attr('font-size', '14px')
+            .attr('font-weight', '700')
+            .style('pointer-events', 'none')
+            .text(pct);
+          group.append('text')
+            .attr('x', cx)
+            .attr('y', cy + 14)
+            .attr('text-anchor', 'middle')
+            .attr('fill', '#ecfdf5')
+            .attr('font-size', '11px')
+            .style('pointer-events', 'none')
+            .text(d.data.label);
+        } else {
+          const pos = outerArc.centroid(d);
+          const midAngle = (d.startAngle + d.endAngle) / 2;
+          pos[0] = radius * 1.16 * (midAngle < Math.PI ? 1 : -1);
+
+          group.append('polyline')
+            .attr('points', [arc.centroid(d), outerArc.centroid(d), pos])
+            .attr('fill', 'none')
+            .attr('stroke', d.data.color)
+            .attr('stroke-width', 1.5);
+
+          group.append('text')
+            .attr('x', pos[0] + (midAngle < Math.PI ? 4 : -4))
+            .attr('y', pos[1] + 4)
+            .attr('text-anchor', midAngle < Math.PI ? 'start' : 'end')
+            .attr('fill', '#be123c')
+            .attr('font-size', '12.5px')
+            .attr('font-weight', '700')
+            .text(`${pct}`);
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 圖表 7：案件事項文字雲
+     * =========================================================================
+     */
+    function renderWordCloud() {
+      const container = document.getElementById('chart-wordcloud');
+      container.innerHTML = '';
+
+      const width = Math.min(540, container.clientWidth || 460);
+      const height = 340;
+
+      const matters = currentData.matters;
+      document.getElementById('wordcloud-count').textContent = matters.length;
+      const maxCount = d3.max(matters, d => d.count) || 523;
+      const minCount = d3.min(matters, d => d.count) || 1;
+
+      const fontSizeScale = d3.scaleSqrt()
+        .domain([minCount, maxCount])
+        .range([12, width < 420 ? 34 : 42]);
+
+      const palette = [
+        '#4f46e5', '#0284c7', '#059669', '#d97706',
+        '#e11d48', '#7c3aed', '#0d9488', '#2563eb', '#db2777'
+      ];
+
+      // 過長名稱縮短顯示於文字雲，懸浮仍顯示完整名稱
+      const wordsData = matters.map((d, i) => ({
+        text: d.name.length > 14 ? d.name.slice(0, 12) + '…' : d.name,
+        fullName: d.name,
+        count: d.count,
+        size: fontSizeScale(d.count),
+        color: palette[i % palette.length]
+      }));
+
+      function drawCloud(words) {
+        container.innerHTML = '';
+        const svg = d3.select(container)
+          .append('svg')
+          .attr('width', width)
+          .attr('height', height)
+          .attr('viewBox', `0 0 ${width} ${height}`);
+
+        const g = svg.append('g')
+          .attr('transform', `translate(${width / 2},${height / 2})`);
+
+        g.selectAll('text')
+          .data(words)
+          .enter()
+          .append('text')
+          .style('font-size', d => `${d.size}px`)
+          .style('font-weight', d => d.count >= 100 ? '700' : '600')
+          .style('fill', d => d.color)
+          .style('cursor', 'pointer')
+          .attr('text-anchor', 'middle')
+          .attr('transform', d => `translate(${d.x},${d.y})rotate(${d.rotate})`)
+          .text(d => d.text)
+          .on('mouseover touchstart', function (event, d) {
+            d3.select(this).transition().duration(120).style('opacity', 0.72);
+            const pct = ((d.count / currentData.totalRows) * 100).toFixed(2);
+            showTooltip(
+              `<div class="font-bold text-purple-300">${d.fullName}</div>
+               <div class="mt-1">派工筆數：<span class="font-bold text-white">${d.count.toLocaleString()}</span> 筆</div>
+               <div class="text-slate-300 text-xs">佔全體案件：${pct}%</div>`,
+              event
+            );
+          })
+          .on('mousemove touchmove', moveTooltip)
+          .on('mouseout touchend', function () {
+            d3.select(this).transition().duration(120).style('opacity', 1);
+            hideTooltip();
+          });
+      }
+
+      if (typeof d3.layout !== 'undefined' && typeof d3.layout.cloud === 'function') {
+        d3.layout.cloud()
+          .size([width, height])
+          .words(wordsData)
+          .padding(5)
+          .rotate(() => (Math.random() > 0.82 ? -90 : 0))
+          .font('Noto Sans TC')
+          .fontSize(d => d.size)
+          .on('end', drawCloud)
+          .start();
+      } else {
+        // 備援螺旋排列
+        const fallbackWords = wordsData.map((w, idx) => {
+          const angle = idx * 0.65;
+          const radius = 14 * Math.sqrt(idx);
+          return {
+            ...w,
+            x: Math.cos(angle) * radius * 1.35,
+            y: Math.sin(angle) * radius * 0.9,
+            rotate: 0
+          };
+        });
+        drawCloud(fallbackWords);
+      }
+    }
+
+    /**
+     * 完整渲染整個儀表板
+     */
+    function renderAllCharts() {
+      updateKPICards();
+      renderDailyTrendChart();
+      renderDistrictsChart();
+      renderAgenciesChart();
+      renderTopMattersHistogram();
+      renderHeatmap();
+      renderClosurePieChart();
+      renderWordCloud();
+    }
+
+    /**
+     * =========================================================================
+     * 載入資料：先讀月份清單，再讀所選月份的彙整資料
+     * 網址後面加 #2026-05 可以直接開啟指定月份，方便分享
+     * =========================================================================
+     */
+    async function fetchJSON(path) {
+      const res = await fetch(DATA_BASE + path, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`${path} 讀取失敗（HTTP ${res.status}）`);
+      return res.json();
+    }
+
+    function updateHeader() {
+      document.getElementById('title-month').textContent = currentData.label;
+      document.getElementById('data-range-label').textContent =
+        `${currentData.dateRange[0]} – ${currentData.dateRange[1]}`;
+      const src = document.getElementById('data-source-label');
+      src.textContent = currentData.rocLabel;
+      src.href = currentData.sourceUrl;
+      document.getElementById('footer-label').textContent =
+        `${currentData.label}（共 ${currentData.totalRows.toLocaleString()} 筆派工紀錄）`;
+      document.title = `臺南市 ${currentData.label} 1999 派工案件視覺化儀表板`;
+      renderQualityBox();
+    }
+
+    function renderQualityBox() {
+      const box = document.getElementById('quality-box');
+      const warnings = currentData.warnings || [];
+      const notes = currentData.notes || [];
+      if (warnings.length === 0 && notes.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      const item = (text, warn) => `
+        <div class="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${warn
+          ? 'bg-amber-50 border-amber-200 text-amber-900'
+          : 'bg-slate-100 border-slate-200 text-slate-700'}">
+          <span class="shrink-0 font-bold">${warn ? '⚠ 資料不完整' : 'ℹ 說明'}</span>
+          <span>${text}</span>
+        </div>`;
+      box.innerHTML = warnings.map(t => item(t, true)).join('') + notes.map(t => item(t, false)).join('');
+      box.classList.remove('hidden');
+    }
+
+    async function loadMonth(month) {
+      const select = document.getElementById('month-select');
+      select.disabled = true;
+      try {
+        currentData = await fetchJSON(`${month}.json`);
+        showAllDistricts = false;
+        showAllAgencies = false;
+        select.value = month;
+        if (location.hash !== `#${month}`) history.replaceState(null, '', `#${month}`);
+        updateHeader();
+        renderAllCharts();
+      } catch (err) {
+        console.error(err);
+        showBanner(`無法載入 ${month} 的資料：${err.message}`, 'error');
+      } finally {
+        select.disabled = false;
+      }
+    }
+
+    async function init() {
+      try {
+        const index = await fetchJSON('months.json');
+        monthsIndex = index.months || [];
+        if (monthsIndex.length === 0) throw new Error('目前沒有任何月份資料');
+        document.getElementById('last-changed-label').textContent = index.lastChanged || '—';
+
+        // 依年份分組；平台缺少的月份也列出來，但不能選
+        const missing = (index.missingMonths || []).map(k => ({ month: k, missing: true }));
+        const all = [...monthsIndex, ...missing].sort((a, b) => b.month.localeCompare(a.month));
+        const byYear = new Map();
+        all.forEach(m => {
+          const y = m.month.slice(0, 4);
+          if (!byYear.has(y)) byYear.set(y, []);
+          byYear.get(y).push(m);
+        });
+        const select = document.getElementById('month-select');
+        select.innerHTML = Array.from(byYear.entries()).map(([y, list]) => `
+          <optgroup label="${y} 年（民國 ${Number(y) - 1911} 年）">
+            ${list.map(m => {
+              const mm = Number(m.month.slice(5));
+              if (m.missing) return `<option value="${m.month}" disabled>${y} 年 ${mm} 月（平台缺少資料）</option>`;
+              return `<option value="${m.month}">${y} 年 ${mm} 月（${m.totalRows.toLocaleString()} 筆${m.incomplete ? '，不完整' : ''}）</option>`;
+            }).join('')}
+          </optgroup>`).join('');
+
+        const fromHash = location.hash.replace('#', '');
+        const initial = monthsIndex.some(m => m.month === fromHash) ? fromHash : monthsIndex[0].month;
+        await loadMonth(initial);
+      } catch (err) {
+        console.error(err);
+        const hint = location.protocol === 'file:'
+          ? '（直接雙擊開啟 HTML 時瀏覽器會擋住資料讀取，請參考 README 用本機伺服器或部署到 Vercel 後再開啟）'
+          : '';
+        showBanner(`資料載入失敗：${err.message}${hint}`, 'error');
+      }
+    }
+
+    // 綁定互動事件
+    document.getElementById('btn-toggle-districts').addEventListener('click', () => {
+      showAllDistricts = !showAllDistricts;
+      renderDistrictsChart();
+    });
+
+    document.getElementById('btn-toggle-agencies').addEventListener('click', () => {
+      showAllAgencies = !showAllAgencies;
+      renderAgenciesChart();
+    });
+
+    document.getElementById('btn-reshuffle-cloud').addEventListener('click', () => {
+      renderWordCloud();
+    });
+
+    document.getElementById('month-select').addEventListener('change', (e) => {
+      loadMonth(e.target.value);
+    });
+
+    window.addEventListener('hashchange', () => {
+      const m = location.hash.replace('#', '');
+      if (currentData && m !== currentData.month && monthsIndex.some(x => x.month === m)) loadMonth(m);
+    });
+
+    // 視窗縮放自適應重繪（防抖動處理）
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (currentData) renderAllCharts();
+      }, 180);
+    });
+
+    // 頁面載入完成後啟動繪製
+    window.onload = init;
+  </script>
+</body>
+</html>
