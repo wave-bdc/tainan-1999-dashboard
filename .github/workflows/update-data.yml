@@ -1,0 +1,41 @@
+name: 更新 1999 派工資料
+
+on:
+  schedule:
+    # 每週一 UTC 01:17（台灣時間 09:17）自動執行
+    - cron: '17 1 * * 1'
+  # 也可以到 GitHub 的 Actions 頁面手動按「Run workflow」
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 抓取並彙整資料
+        run: python scripts/update_data.py
+
+      - name: 有變動才 commit 並推送（Vercel 會自動重新部署）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data raw
+          if git diff --cached --quiet; then
+            echo "沒有新資料，不需要更新。"
+          else
+            git commit -m "自動更新 1999 派工資料 $(date -u +%Y-%m-%d)"
+            git push
+          fi
